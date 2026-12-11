@@ -21,6 +21,7 @@ the x86sim fork (SSH), `upstream` = the original repo.
 | `external/darling/src/external/libunwind` | git@github.com:x86sim/darling-libunwind.git | darlinghq/darling-libunwind (`main`) | `a91da1a0` |
 | `external/darling/src/external/objc4` | git@github.com:x86sim/darling-objc4.git | darlinghq/darling-objc4 (`master`) | `1a12df76` |
 | `external/darling/src/external/sqlite` | git@github.com:x86sim/darling-sqlite.git | darlinghq/darling-sqlite (`master`) | `3472e256` |
+| `external/darling/src/external/icu` | https://github.com/x86sim/darling-icu.git | darlinghq/darling-icu (`master`) | `89b3618a` |
 | `external/metal2vulkan` | git@github.com:x86sim/metal2vulkan.git | steelbrain/metal2vulkan (`master`) | `f6a96b7d` |
 | `external/dynarmic` | git@github.com:x86sim/dynarmic.git | azahar-emu/dynarmic | - |
 
@@ -148,6 +149,36 @@ Merged from upstream: metal2vulkan (all), libkqueue (all but 64f45f2, which need
 (power assertions, registry/MIG fixes; our no-EGL IOSurfaceRoot, IO master port and MIG deallocate kept; no platform
 identity), libxpc, libplatform (AVX2 string routines), libpthread, libunwind, objc4 (now a release build), sqlite,
 dyld up to b15ee64 (the hardened-runtime commits after it need xnu's system config and sealing calls).
+
+### Upstream sync 2026-12-11
+
+Every fork with an `x86sim` branch merged its upstream's default branch, darling, darling-xnu and darlingserver
+included (the 2026-11-10 blockers are gone: darlingserver now has the RPCs xnu calls, and upstream's launcher leaves
+`setgroups` alone in an unprivileged userns and passes the `X86SIM_*` / `DSERVER_*` environment through). Checked by
+building the release AppImage from the merged trees and booting an iPhone 17 Pro (iOS 27.2) to its home screen,
+compared with v0.12.8 on the same machine: the same home screen, no crashes. Every fork's mirror branch is synced.
+Points to know:
+- Merges that git called clean still defined things twice where both sides had added them: xnu's `kern.bootargs`,
+  libpthread's `_pthread_workqueue_add_cooperativethreads` (ours kept: upstream's refuses without `__workq_newapi`) and
+  `pthread_install_workgroup_functions_np` (upstream's), libplatform's `_platform_memcmp_zero_aligned8` (upstream's),
+  and xnu's `os_channel_attr_*` / `openat_authenticated_np` (upstream's; our simcompat stubs dropped). A build is the
+  check for those.
+- darlingserver: our shared-entry pruning instead of upstream's sweep; both sides' `host_create_mach_voucher` RPC
+  kept once at its old place, so no RPC number moved. xnu: upstream's split of Darling's libkernel callbacks
+  (`__darling_libkernel_init`, set by darling-Libsystem); `kernel_control.c` without `nosigpipe_created` (our
+  SO_NOSIGPIPE table keys each descriptor by its socket's cookie).
+- libkqueue: our `KNFL_PARKED` moved to 0x80 (upstream's `KNFL_LATE_EVENT` took 0x20).
+- metal2vulkan: upstream reimplemented our handles in untyped argument buffers; reads through a literal `inttoptr`
+  (a buffer a function constant removed) ported onto it; `SEMANTICS_VERSION` 2447.
+- darling-icu is now a modified fork: darlinghq's LFS storage lacks `icudt78l.dat.xz` (darlinghq/darling-icu#12), so
+  a fresh checkout got the pointer and Darling's build failed (CI did not see it: it restored a cached Darling). Our
+  `x86sim` branch keeps the file as a blob, byte for byte the LFS object (SHA-256 `791d8f47...`); GitHub takes no LFS
+  uploads to a public fork. Back to upstream's pointer once darlinghq uploads it.
+- New upstream submodules point at new x86sim forks (Chess, iterm, moira, multiversal, OpenSwiftUI,
+  OpenAttributeGraph, OpenRenderBox, OpenObservation, OpenCoreGraphics, swift-log, swift-runtime-headers). darling's
+  `src/external/dynarmic` (not built: `WITH_DYNARMIC` is off) pins darlinghq/dynarmic's d81542f3, our dynarmic plus
+  three commits that route LSE atomics through a compare-exchange callback; it is on x86sim/dynarmic's `darling`
+  branch, not merged into `x86sim` (arm64jit's code generation and JIT cache would change with it).
 
 Pushing needs SSH: the gh OAuth token lacks the `workflow` scope, so HTTPS pushes of upstream
 history containing `.github/workflows` are rejected.
